@@ -47,8 +47,40 @@ parse_args() {
     done
 }
 
+validate() {
+    # Check we're in a git repository
+    if ! git rev-parse --git-dir > /dev/null 2>&1; then
+        echo "Error: Not inside a git repository" >&2
+        exit 1
+    fi
+
+    # Check required arguments
+    if [[ -z "$FROM_BRANCH" ]]; then
+        echo "Error: --from argument is required" >&2
+        exit 1
+    fi
+
+    if [[ -z "$TO_BRANCH" ]]; then
+        echo "Error: --to argument is required" >&2
+        exit 1
+    fi
+
+    # Check branches exist
+    if ! git rev-parse --verify "$FROM_BRANCH" > /dev/null 2>&1; then
+        echo "Error: Branch '$FROM_BRANCH' does not exist" >&2
+        exit 1
+    fi
+
+    if ! git rev-parse --verify "$TO_BRANCH" > /dev/null 2>&1; then
+        echo "Error: Branch '$TO_BRANCH' does not exist" >&2
+        exit 1
+    fi
+}
+
 main() {
     parse_args "$@"
+    validate
+    echo "Validation passed"
     echo "From: $FROM_BRANCH"
     echo "To: $TO_BRANCH"
 }

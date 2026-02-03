@@ -100,9 +100,38 @@ normalize_subject() {
     echo "$subject"
 }
 
+# Build associative arrays for commit matching
+# Sets globals: TARGET_SUBJECTS (normalized subject -> 1)
+#               TARGET_CHERRY_PICKS (source hash -> 1)
+declare -A TARGET_SUBJECTS=()
+declare -A TARGET_CHERRY_PICKS=()
+
+build_target_index() {
+    local to_branch="$1"
+
+    # Get all commits in target branch with subject and body
+    while IFS= read -r line; do
+        if [[ "$line" =~ ^COMMIT:(.+)$ ]]; then
+            local hash="${BASH_REMATCH[1]}"
+        elif [[ "$line" =~ ^SUBJECT:(.*)$ ]]; then
+            local subject="${BASH_REMATCH[1]}"
+            local normalized
+            normalized=$(normalize_subject "$subject")
+            TARGET_SUBJECTS["$normalized"]=1
+        elif [[ "$line" =~ \(cherry\ picked\ from\ commit\ ([a-f0-9]+)\) ]]; then
+            local source_hash="${BASH_REMATCH[1]}"
+            TARGET_CHERRY_PICKS["$source_hash"]=1
+        fi
+    done < <(git log "$to_branch" --format="COMMIT:%H%nSUBJECT:%s%nBODY:%b%n---")
+}
+
 main() {
     parse_args "$@"
     validate
+
+    build_target_index "$TO_BRANCH"
+    echo "Indexed ${#TARGET_SUBJECTS[@]} unique subjects"
+    echo "Found ${#TARGET_CHERRY_PICKS[@]} cherry-pick references"
 }
 
 main "$@"

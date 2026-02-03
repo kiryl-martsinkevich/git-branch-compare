@@ -125,13 +125,59 @@ build_target_index() {
     done < <(git log "$to_branch" --format="COMMIT:%H%nSUBJECT:%s%nBODY:%b%n---")
 }
 
+# Check if a commit from source branch exists in target
+# Returns 0 if found (not missing), 1 if missing
+commit_exists_in_target() {
+    local hash="$1"
+    local subject="$2"
+
+    # Method 1: Check normalized subject match
+    local normalized
+    normalized=$(normalize_subject "$subject")
+    if [[ -n "${TARGET_SUBJECTS[$normalized]:-}" ]]; then
+        return 0
+    fi
+
+    # Method 2: Check cherry-pick trailer references this commit
+    # Check both full hash and short hash (first 7 chars)
+    if [[ -n "${TARGET_CHERRY_PICKS[$hash]:-}" ]]; then
+        return 0
+    fi
+    local short_hash="${hash:0:7}"
+    if [[ -n "${TARGET_CHERRY_PICKS[$short_hash]:-}" ]]; then
+        return 0
+    fi
+
+    # Not found
+    return 1
+}
+
+# Find all commits in source branch missing from target
+# Populates MISSING_COMMITS array with "hash|author|date|subject" entries
+declare -a MISSING_COMMITS
+
+find_missing_commits() {
+    local from_branch="$1"
+    local to_branch="$2"
+
+    MISSING_COMMITS=()
+
+    # Get commits in from_branch but not in to_branch
+    while IFS='|' read -r hash author date subject; do
+        if ! commit_exists_in_target "$hash" "$subject"; then
+            MISSING_COMMITS+=("$hash|$author|$date|$subject")
+        fi
+    done < <(git log "$to_branch..$from_branch" --format="%H|%an|%as|%s")
+}
+
 main() {
     parse_args "$@"
     validate
 
     build_target_index "$TO_BRANCH"
-    echo "Indexed ${#TARGET_SUBJECTS[@]} unique subjects"
-    echo "Found ${#TARGET_CHERRY_PICKS[@]} cherry-pick references"
+    find_missing_commits "$FROM_BRANCH" "$TO_BRANCH"
+
+    echo "Found ${#MISSING_COMMITS[@]} missing commits"
 }
 
 main "$@"

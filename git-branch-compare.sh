@@ -77,12 +77,32 @@ validate() {
     fi
 }
 
+# Normalize commit subject for comparison
+# - Lowercase
+# - Trim whitespace
+# - Remove common prefixes: [cherry-pick], [backport], [CP]
+# - Remove ticket prefixes: [JIRA-123], [ABC-456], etc.
+normalize_subject() {
+    local subject="$1"
+
+    # Lowercase
+    subject="${subject,,}"
+
+    # Trim leading/trailing whitespace first
+    subject=$(echo "$subject" | sed -E 's/^[[:space:]]+|[[:space:]]+$//')
+
+    # Remove all bracketed prefixes at start: [cherry-pick], [JIRA-123], etc.
+    subject=$(echo "$subject" | sed -E 's/^(\[[^]]+\][[:space:]]*)+//')
+
+    # Final trim (in case brackets left trailing space)
+    subject=$(echo "$subject" | sed -E 's/^[[:space:]]+|[[:space:]]+$//')
+
+    echo "$subject"
+}
+
 main() {
     parse_args "$@"
     validate
-    echo "Validation passed"
-    echo "From: $FROM_BRANCH"
-    echo "To: $TO_BRANCH"
 }
 
 main "$@"
